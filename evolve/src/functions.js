@@ -132,7 +132,7 @@ export function gameLoop(act){
                 webWorker.mt = timers.webWorkerMainTimer;
 
                 if (webWorker.w){
-                    webWorker.w.postMessage({ loop: 'start', period: Math.max(4, timers.mainTimer / Math.max(1, Math.min(100, Number(global.settings.megaSpeed) || 1))) });
+                    webWorker.w.postMessage({ loop: 'start', period: Math.max(0, Number(global.settings.checkPeriod) || 0) });
                 }
                 webWorker.s = true;
             }

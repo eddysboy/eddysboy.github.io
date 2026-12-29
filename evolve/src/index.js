@@ -915,19 +915,43 @@ export function index(){
                 <b-tooltip :label="weather()" :aria-label="weather()" position="is-bottom" size="is-small" multilined animated><i id="weather" class="weather wi"></i></b-tooltip>
                 <b-tooltip :label="temp()" :aria-label="temp()" position="is-bottom" size="is-small" multilined animated><i id="temp" class="temp wi"></i></b-tooltip>
                 <b-tooltip :label="atRemain()" v-show="s.at" :aria-label="atRemain()" position="is-bottom" size="is-small" multilined animated><span class="atime has-text-caution">{{ s.at | remain }}</span></b-tooltip>
-                <span role="button" class="atime" style="padding: 0 0.5rem; margin-left: 0.5rem; cursor: pointer" @click="pause" :aria-label="pausedesc()">
-                    <span id="pausegame"></span>
-                </span>
+
             </span>
         </span>
-        <span class="mega-controls" style="margin-left:0.5rem">
-            <label for="mega-speed">加速</label>
-            <select id="mega-speed" :value="s.megaSpeed || 1" @change="megaSpeedChanged" aria-label="游戏速度">
-                <option v-for="n in [1,2,5,10,20,50,100]" :value="n">{{ n }}×</option>
-            </select>
-            <button type="button" @click="megaStep">逐步</button>
-        </span>
-        <span class="version" id="versionLog"><a href="wiki.html#changelog" target="_blank"></a></span>
+        <span>当前倍速：<span id="realFactor">1</span></span>
+        <span style="margin-left:1rem">帧耗时：<span id="frameCost">0.25s</span></span>
+        <span title="越久越卡" style="margin-left:1rem">每帧计算：</span>
+        <select id="frameLongLoopCount" style="height: 18px; width: 60px;text-align: end;" v-model="frameLongLoopCount" @change="frameLongLoopCountChanged($event)">
+            <option value="1">5s</option>
+            <option value="2">10s</option>
+            <option value="3">15s</option>
+            <option value="4">20s</option>
+            <option value="6">30s</option>
+            <option value="8">40s</option>
+            <option value="12">60s</option>
+        </select>
+        <span title="每隔多久检测上一帧运算完成，建议小于帧耗时的5%" style="margin-left:1rem">检测周期：</span>
+        <select id="checkPeriod" style="height: 18px; width: 70px;text-align: end;margin-right:1rem" v-model="checkPeriod" @change="checkPeriodChanged($event)">
+            <option value="0" title="不建议">0ms</option>
+            <option value="1" title="不建议">1ms</option>
+            <option value="5">5ms</option>
+            <option value="10">10ms</option>
+            <option value="20" title="推荐">20ms</option>
+            <option value="50">50ms</option>
+            <option value="100">100ms</option>
+            <option value="250" title="原版每秒运行4帧">250ms</option>
+            <option value="500">500ms</option>
+            <option value="1000">1000ms</option>
+            <option value="5000" title="把每帧计算调成5s约等于原版">5000ms</option>
+        </select>
+        <span title="建议关闭" style="margin-left:1rem">自动刷新：</span>
+        <select id="autoRefresh" style="height: 18px; width: 40px;text-align: end;" v-model="autoRefresh" @change="autoRefreshChanged($event)">
+            <option value="0">否</option>
+            <option value="1">是</option>
+        </select>
+        <span id="pausegame" class="atime" role="button" @click="pause" :aria-label="pausedesc()" style="margin-left: 1rem;"></span>
+        <span @click="stepByStep" title="逐步" style="margin-left: 1rem;">→</span>
+<span class="version" id="versionLog"><a href="wiki.html#changelog" target="_blank"></a></span>
     </div>`);
 
     let main = $(`<div id="main" class="main"></div>`);

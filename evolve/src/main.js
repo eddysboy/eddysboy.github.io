@@ -7,11 +7,11 @@ import { defineResources, resource_values, spatialReasoning, craftCost, plasmidB
 import { defineJobs, job_desc, loadFoundry, farmerValue, jobName, jobScale, workerScale, limitCraftsmen, loadServants} from './jobs.js';
 import { defineIndustry, f_rate, manaCost, setPowerGrid, gridEnabled, gridDefs, nf_resources, replicator, luxGoodPrice, smelterUnlocked, smelterFuelConfig, setupRituals, maxRitualNum, ritual_types } from './industry.js';
 import { checkControlling, garrisonSize, armyRating, govTitle, govCivics, govEffect, weaponTechModifer } from './civics.js';
-import { actions, updateDesc, checkTechRequirements, drawEvolution, BHStorageMulti, storageMultipler, checkAffordable, checkPowerRequirements, drawCity, drawTech, gainTech, housingLabel, updateQueueNames, wardenLabel, planetGeology, resQueue, bank_vault, start_cataclysm, orbitDecayed, postBuild, skipRequirement, structName, templeCount, initStruct, casino_vault, casinoEarn, doCallbacks, cLabels } from './actions.js';
-import { renderSpace, convertSpaceSector, fuel_adjust, int_fuel_adjust, zigguratBonus, planetName, genPlanets, setUniverse, universe_types, gatewayStorage, piracy, spaceTech, universe_affixes, galaxyRegions, gatewayArmada, galaxy_ship_types } from './space.js';
-import { renderFortress, bloodwar, soulForgeSoldiers, hellSupression, genSpireFloor, mechRating, mechCollect, updateMechbay, hellguard, buildMechQueue, mechCost } from './portal.js';
-import { asphodelResist, mechStationEffect, renderEdenic } from './edenic.js';
-import { renderTauCeti, syndicate, shipFuelUse, spacePlanetStats, genXYcoord, shipCrewSize, tpStorageMultiplier, tritonWar, sensorRange, erisWar, calcAIDrift, drawMap, tauEnabled, shipCosts, buildTPShipQueue } from './truepath.js';
+import { actions, updateDesc, checkTechRequirements, drawEvolution as megaOriginaldrawEvolution, BHStorageMulti, storageMultipler, checkAffordable, checkPowerRequirements, drawCity as megaOriginaldrawCity, drawTech as megaOriginaldrawTech, gainTech, housingLabel, updateQueueNames, wardenLabel, planetGeology, resQueue, bank_vault, start_cataclysm, orbitDecayed, postBuild, skipRequirement, structName, templeCount, initStruct, casino_vault, casinoEarn, doCallbacks, cLabels } from './actions.js';
+import { renderSpace as megaOriginalrenderSpace, convertSpaceSector, fuel_adjust, int_fuel_adjust, zigguratBonus, planetName, genPlanets, setUniverse, universe_types, gatewayStorage, piracy, spaceTech, universe_affixes, galaxyRegions, gatewayArmada, galaxy_ship_types } from './space.js';
+import { renderFortress as megaOriginalrenderFortress, bloodwar, soulForgeSoldiers, hellSupression, genSpireFloor, mechRating, mechCollect, updateMechbay, hellguard, buildMechQueue, mechCost } from './portal.js';
+import { asphodelResist, mechStationEffect, renderEdenic as megaOriginalrenderEdenic } from './edenic.js';
+import { renderTauCeti as megaOriginalrenderTauCeti, syndicate, shipFuelUse, spacePlanetStats, genXYcoord, shipCrewSize, tpStorageMultiplier, tritonWar, sensorRange, erisWar, calcAIDrift, drawMap, tauEnabled, shipCosts, buildTPShipQueue } from './truepath.js';
 import { arpa, buildArpa, sequenceLabs } from './arpa.js';
 import { events, eventList } from './events.js';
 import { defineGovernor, govern, govActive, removeTask } from './governor.js';
@@ -22,6 +22,9 @@ import { index, mainVue, initTabs, loadTab } from './index.js';
 import { setWeather, seasonDesc, astrologySign, astroVal } from './seasons.js';
 import { getTopChange } from './wiki/change.js';
 import { enableDebug, updateDebugData } from './debug.js';
+
+let megaInFrame = false;
+const megaRenders = new Map();
 
 {
     $(document).ready(function() {
@@ -524,6 +527,10 @@ popover('powerStatus',function(obj){
     }
 );
 
+global.settings.checkPeriod = [0,1,5,10,20,50,100,250,500,1000,5000].includes(Number(global.settings.checkPeriod)) ? Number(global.settings.checkPeriod) : 20;
+global.settings.frameLongLoopCount = [1,2,3,4,6,8,12].includes(Number(global.settings.frameLongLoopCount)) ? Number(global.settings.frameLongLoopCount) : 1;
+global.settings.autoRefresh = global.settings.autoRefresh === true;
+
 if (global.settings.pause){
     $(`#pausegame`).addClass('pause');
 }
@@ -536,7 +543,10 @@ vBind({
     data: {
         city: global.city,
         race: global.race,
-        s: global.settings
+        s: global.settings,
+        checkPeriod: global.settings.checkPeriod,
+        frameLongLoopCount: global.settings.frameLongLoopCount,
+        autoRefresh: global.settings.autoRefresh ? '1' : '0'
     },
     methods: {
         sign(){
@@ -576,22 +586,33 @@ vBind({
             else {
                 global.settings.pause = true;
                 $(`#pausegame`).addClass('pause');
+                gameLoop('stop');
+                global.stats.current = Date.now();
+                if (!global.race.hasOwnProperty('geck')){
+                    save.setItem('evolved',LZString.compressToUTF16(JSON.stringify(global)));
+                }
             }
             if (!global.settings.pause && !webWorker.s){
                 gameLoop('start');
             }
         },
-        megaSpeedChanged(event){
-            const value = Math.max(1, Math.min(100, Number(event.target.value) || 1));
-            global.settings.megaSpeed = value;
+        checkPeriodChanged(event){
+            global.settings.checkPeriod = Number(event.target.value);
             gameLoop('stop');
             if (!global.settings.pause){ gameLoop('start'); }
         },
-        megaStep(){
+        frameLongLoopCountChanged(event){
+            global.settings.frameLongLoopCount = Number(event.target.value);
+        },
+        autoRefreshChanged(event){
+            global.settings.autoRefresh = event.target.value === '1';
+            flushMegaRenders();
+        },
+        stepByStep(){
             global.settings.pause = true;
             gameLoop('stop');
             $('#pausegame').removeClass('play').addClass('pause');
-            execGameLoops(1, true);
+            runMegaFrame(true);
         },
         pausedesc(){
             return global.settings.pause ? loc('game_play') : loc('game_pause');
@@ -874,18 +895,54 @@ export function execGameLoops(periods = 1, singleStep = false){
     }
 }
 
-if (window.Worker){
-    webWorker.w = new Worker("evolve/evolve.js");
-    webWorker.w.addEventListener('message', function(e){
-        const data = e.data;
-        switch (data.loop) {
-            case 'main':
-                execGameLoops(data.periods);
-                break;
-        }
-    }, false);
+let megaLastFrame = performance.now();
+function deferMegaRender(name, render, args){
+    if (megaInFrame){ megaRenders.set(name, () => render(...args)); return; }
+    return render(...args);
 }
-gameLoop('start');
+function flushMegaRenders(){
+    const renders = [...megaRenders.values()];
+    megaRenders.clear();
+    renders.forEach(render => render());
+}
+// Keep simulation callbacks immediate; coalesce only explicit redraws requested by main.js.
+$(document).on('click', '.tabs, .b-tabs > nav', () => flushMegaRenders());
+function runMegaFrame(singleStep = false){
+    if (!singleStep && (!webWorker.s || global.settings.pause)){ return; }
+    const start = performance.now();
+    const ticks = singleStep ? 1 : global.settings.frameLongLoopCount * webWorker.longRatio;
+    megaInFrame = true;
+    try {
+        execGameLoops(ticks, singleStep);
+    }
+    catch (error){
+        global.settings.pause = true;
+        gameLoop('stop');
+        console.error(error);
+        throw error;
+    }
+    finally {
+        megaInFrame = false;
+        if (global.settings.autoRefresh || singleStep){ flushMegaRenders(); }
+        global.stats.current = Date.now();
+        if (!global.race.hasOwnProperty('geck')){
+            save.setItem('evolved',LZString.compressToUTF16(JSON.stringify(global)));
+        }
+        const now = performance.now();
+        $('#frameCost').text(((now-start)/1000).toFixed(3)+'s');
+        $('#realFactor').text((ticks * webWorker.mt / Math.max(1,now-megaLastFrame)).toFixed(1));
+        megaLastFrame = now;
+    }
+}
+if (window.Worker){
+    webWorker.w = new Worker('evolve/evolve.js');
+    webWorker.w.addEventListener('message', function(e){
+        if (e.data.loop !== 'main'){ return; }
+        try { runMegaFrame(); }
+        finally { webWorker.w.postMessage({loop:'done', generation:e.data.generation}); }
+    });
+}
+if (!global.settings.pause){ gameLoop('start'); }
 
 resourceAlt();
 
@@ -12832,7 +12889,7 @@ function longLoop(){
 
     // Save game state
     global.stats['current'] = currentTimestamp;
-    if (!global.race.hasOwnProperty('geck')){
+    if (!megaInFrame && !global.race.hasOwnProperty('geck')){
         save.setItem('evolved',LZString.compressToUTF16(JSON.stringify(global)));
     }
 
@@ -13005,3 +13062,17 @@ popover('versionLog',getTopChange(changeLog),{ wide: true });
 if (global.race['start_cataclysm']){
     start_cataclysm();
 }
+
+function drawCity(...args){ return deferMegaRender('drawCity', megaOriginaldrawCity, args); }
+
+function drawTech(...args){ return deferMegaRender('drawTech', megaOriginaldrawTech, args); }
+
+function renderSpace(...args){ return deferMegaRender('renderSpace', megaOriginalrenderSpace, args); }
+
+function renderFortress(...args){ return deferMegaRender('renderFortress', megaOriginalrenderFortress, args); }
+
+function renderTauCeti(...args){ return deferMegaRender('renderTauCeti', megaOriginalrenderTauCeti, args); }
+
+function renderEdenic(...args){ return deferMegaRender('renderEdenic', megaOriginalrenderEdenic, args); }
+
+function drawEvolution(...args){ return deferMegaRender('drawEvolution', megaOriginaldrawEvolution, args); }
